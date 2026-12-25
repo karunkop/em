@@ -11,20 +11,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        under: [self, textedit]
-        os: [macos-15-intel, macos-15, macos-26]
+        include:
+          - { os: macos-15-intel, under: self, mode: long }
+          - { os: macos-15-intel, under: textedit, mode: long }
+          - { os: macos-15-intel, under: textedit, mode: full }
+          - { os: macos-26-intel, under: self, mode: short }
+          - { os: macos-26-intel, under: textedit, mode: short }
     steps:
       - uses: actions/checkout@v4
       - run: |
           for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticInlinePredictionEnabled NSAutomaticTextCompletionEnabled; do defaults write -g $k -bool false; done
           swiftc standin.swift -o standin
           sw_vers -productVersion | tee ver.log
-          ./standin ${{ matrix.under }} ${{ matrix.os == 'macos-15-intel' && 'long' || 'short' }} | tee drive.log
+          ./standin ${{ matrix.under }} ${{ matrix.mode }} | tee drive.log
           screencapture -x end.png
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}-${{ matrix.under }}
+          name: ${{ matrix.os }}-${{ matrix.under }}-${{ matrix.mode }}
           path: |
             *.log
             end.png

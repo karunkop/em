@@ -135,7 +135,24 @@ func running(_ id: String) -> pid_t { NSRunningApplication.runningApplications(w
 let dock = running("com.apple.dock"), sysui = running("com.apple.systemuiserver")
 say("dock \(dock), SystemUIServer \(sysui)")
 let p2 = Process(); p2.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p2.arguments = ["/tmp/"]; try! p2.run(); wait(2)
-for way in CommandLine.arguments[2] == "short" ? ["none", "nothing", "dock-hide 20", "none", "nothing", "dock-hide 20", "click"] : ["dock-hide 20", "dock-hide 0", "dock-hide 20", "click-back", "dock-hide 20", "dock-hide 0", "dock-hide 20", "click-dock 20", "dock-hide 20", "dock-hide 0", "dock-hide 20", "dock-hide 20", "dock-hide 0", "dock-hide 20"] {
+// Samples which process the keys go to, every 5 ms, while the box closes.
+func timeline(_ body: () -> Void) {
+  let start = Date(); var changes: [String] = [], last = "", stop = false
+  let done = DispatchSemaphore(value: 0)
+  Thread.detachNewThread {
+    while !stop { let h = holder(); if h != last { last = h; changes.append("\(Int(Date().timeIntervalSince(start) * 1000)) ms \(h)") }; usleep(5000) }
+    done.signal()
+  }
+  body(); stop = true; done.wait()
+  say("   keys go to: " + changes.joined(separator: ", "))
+}
+func owns(_ owner: AXUIElement) -> Bool { focused().map { CFEqual($0, owner) } ?? false }
+let ways: [String: [String]] = [
+  "short": ["none", "nothing", "em 100", "none", "nothing", "em 100"],
+  "long": ["em 100", "em 0", "em 100", "em 0", "em 30", "em 100", "em 0", "em 30", "em 100", "em 0", "em 30", "em 0", "em 0", "em 0"],
+  "full": ["em 100", "em 0", "none", "em 100", "em 0"]]
+if CommandLine.arguments[2] == "full", let e = edit, let w = attr(e, "AXWindow") { say("full screen -> \(set(w as! AXUIElement, "AXFullScreen"))"); wait(3) }
+for way in ways[CommandLine.arguments[2]]! {
   let parts = way.split(separator: " ").map(String.init), how = parts[0], ms = parts.count > 1 ? Double(parts[1])! : 0
   reset(); let before = content()
   key(49, .maskCommand); wait(1.2); _ = type("test"); wait(0.3)
@@ -150,6 +167,23 @@ for way in CommandLine.arguments[2] == "short" ? ["none", "nothing", "dock-hide 
     say("   clicked: keys go to \(holder()), front \(name(front())), focus \(f.map { name(pid($0)) + " " + (attr($0, "AXRole") as? String ?? "") } ?? "none")")
     if how == "click-dock" { swap(dock, ms) }
   } else {
+    if how == "em" {
+      // As em does it: the switch and the hiding block the main thread. The second try is only needed if the first did not last.
+      let z = order(); var tries = 0
+      timeline {
+        var d = psn(dock), f = psn(front()); _ = setFront(&d, 1); usleep(20000); _ = setFront(&f, 1)
+        panel.orderOut(nil); wait(ms / 1000)
+        if !owns(owner) { give(owner); tries += 1 }
+        wait(0.1); if !owns(owner) { give(owner); tries += 1 }
+        wait(0.2)
+      }
+      say("   given \(tries) times, Spotlight has it \(owns(owner)); front \(name(front())); windows \(z) -> \(order())")
+      back = type("more"); search = attr(owner, "AXValue") as? String ?? "?"
+      click(CGPoint(x: 300, y: 600)); wait(0.5); click(CGPoint(x: 300, y: 600))
+      let after = type("landed")
+      say("RESULT \(under) \(way): then keys -> \(back) (\(search)); after the click -> \(after); front \(name(front())); \(content().count - before.count >= 6 && back == "Spotlight" ? "OK" : "BROKEN")")
+      key(53); wait(0.2); continue
+    }
     if how == "dock-hide" { swap(dock, ms) }
     panel.orderOut(nil); wait(0.1)
     if how == "dock" { swap(dock, ms) }; if how == "sysui" { swap(sysui, ms) }
