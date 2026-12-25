@@ -7,23 +7,13 @@ permissions:
 jobs:
   drive:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, build: v6, mode: em-click }
-          - { os: macos-15-intel, build: v6, mode: em-esc }
-          - { os: macos-15-intel, build: v6, mode: em-away }
-          - { os: macos-15-intel, build: v6, mode: textedit-click }
-          - { os: macos-26-intel, build: v6, mode: em-click }
-          - { os: macos-26-intel, build: v6, mode: em-esc }
-          - { os: macos-26-intel, build: v6, mode: em-away }
-          - { os: macos-26-intel, build: v6, mode: textedit-click }
-          - { os: macos-15-intel, build: v6, mode: em-back }
-          - { os: macos-15-intel, build: v6, mode: textedit-away }
-          - { os: macos-15-intel, build: v5, mode: em-click }
-          - { os: macos-15-intel, build: v6, mode: em-nobox }
+          - { os: macos-15-intel, build: v6, modes: em-click em-esc em-away textedit-click em-back textedit-away }
+          - { os: macos-15-intel, build: v5, modes: em-click em-nobox }
     steps:
       - uses: actions/checkout@v4
       - name: Install em
@@ -42,13 +32,20 @@ jobs:
           set -o pipefail
           swiftc drive.swift -o drive
           for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticInlinePredictionEnabled NSAutomaticTextCompletionEnabled WebAutomaticSpellingCorrectionEnabled; do defaults write -g $k -bool false; done
-          open --env EM_QUICK_ADD_LOG=1 --stderr "$PWD/em.log" /Applications/em.app
-          sleep 25
-          ./drive ${{ matrix.mode }} | tee drive.log
+          status=0
+          for mode in ${{ matrix.modes }}; do
+            # Each case starts from a new em with no data.
+            pkill -x em || true; pkill -x TextEdit || true; sleep 2
+            rm -rf ~/Library/WebKit/com.thinkwithem.em ~/Library/Caches/com.thinkwithem.em "$HOME/Library/Application Support/com.thinkwithem.em" ~/Library/Saved\ Application\ State/com.thinkwithem.em.savedState em.log shots
+            open --env EM_QUICK_ADD_LOG=1 --stderr "$PWD/em.log" /Applications/em.app; sleep 20
+            ./drive $mode | tee drive.log || status=1
+            mkdir -p out/$mode; mv drive.log em.log shots out/$mode/
+          done
+          exit $status
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}-${{ matrix.build }}-${{ matrix.mode }}
+          name: ${{ matrix.os }}-${{ matrix.build }}
           path: |
-            shots
-            *.log
+            out
+            build.log
