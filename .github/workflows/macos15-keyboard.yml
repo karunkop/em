@@ -5,28 +5,50 @@ on:
 permissions:
   contents: read
 jobs:
-  standin:
+  drive:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 7
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, under: spaces, mode: x }
-          - { os: macos-26-intel, under: spaces, mode: x }
+          - { os: macos-15-intel, build: v6, mode: em-click }
+          - { os: macos-15-intel, build: v6, mode: em-esc }
+          - { os: macos-15-intel, build: v6, mode: em-away }
+          - { os: macos-15-intel, build: v6, mode: textedit-click }
+          - { os: macos-26-intel, build: v6, mode: em-click }
+          - { os: macos-26-intel, build: v6, mode: em-esc }
+          - { os: macos-26-intel, build: v6, mode: em-away }
+          - { os: macos-26-intel, build: v6, mode: textedit-click }
+          - { os: macos-15-intel, build: v6, mode: em-back }
+          - { os: macos-15-intel, build: v6, mode: textedit-away }
+          - { os: macos-15-intel, build: v5, mode: em-click }
+          - { os: macos-15-intel, build: v6, mode: em-nobox }
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: Install em
+        run: |
+          sw_vers
+          if [ ${{ matrix.build }} = v5 ]; then
+            curl -sSfL -o em.zip https://github.com/user-attachments/files/36806253/em_6528_v5_x64.zip
+          else cp em_6528_v6_x64.zip em.zip; fi
+          shasum -a 256 em.zip | tee build.log
+          unzip -q em.zip && hdiutil attach -nobrowse -mountpoint /tmp/emdmg *.dmg
+          cp -R /tmp/emdmg/em.app /Applications/ && hdiutil detach /tmp/emdmg
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier,flags) VALUES ('kTCCServiceAccessibility','com.thinkwithem.em',0,2,4,1,'UNUSED',0);"
+          sudo killall tccd || true
+      - name: Drive em
+        run: |
           set -o pipefail
-          for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticInlinePredictionEnabled NSAutomaticTextCompletionEnabled; do defaults write -g $k -bool false; done
-          swiftc spaces.swift -o standin
-          sw_vers -productVersion | tee ver.log
-          ./standin ${{ matrix.under }} ${{ matrix.mode }} | tee drive.log
-          screencapture -x end.png
+          swiftc drive.swift -o drive
+          for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticInlinePredictionEnabled NSAutomaticTextCompletionEnabled WebAutomaticSpellingCorrectionEnabled; do defaults write -g $k -bool false; done
+          open --env EM_QUICK_ADD_LOG=1 --stderr "$PWD/em.log" /Applications/em.app
+          sleep 25
+          ./drive ${{ matrix.mode }} | tee drive.log
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}-${{ matrix.under }}-${{ matrix.mode }}
+          name: ${{ matrix.os }}-${{ matrix.build }}-${{ matrix.mode }}
           path: |
+            shots
             *.log
-            end.png

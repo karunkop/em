@@ -119,24 +119,51 @@ func lands(_ word: String, _ label: String) {
   let seen = state(label)
   say("RESULT \(mode) \(label): \(seen.contains(word) ? "typing reaches em" : "typing does NOT reach em")")
 }
-if mode.contains("warm") {
-  let opened = count("box Focused(true)"); shortcut(); waitFor("box Focused(true)", more: opened, 8); wait(1); state("box-over-em")
-  key(53); wait(2)
+// What has the keyboard, as "app: text".
+func focus() -> String {
+  guard let f = attr(AXUIElementCreateSystemWide(), "AXFocusedUIElement") else { return "none" }
+  var pid: pid_t = 0; AXUIElementGetPid(f as! AXUIElement, &pid)
+  return "\(NSRunningApplication(processIdentifier: pid)?.localizedName ?? "?"): \(attr(f as! AXUIElement, "AXValue") as? String ?? "")"
 }
-key(49, .maskCommand); wait(4); type("caret"); wait(6); state("spotlight")
-if mode != "no-box" {
-  let opened = count("box Focused(true)"); shortcut(); waitFor("box Focused(true)", more: opened, 8)
-  if count("box Focused(true)") <= opened { run("/usr/bin/sudo", ["-n", "/usr/bin/sample", "\(em.processIdentifier)", "2", "-file", "\(FileManager.default.currentDirectoryPath)/sample.log"]) }
-  wait(1); state("box-over-spotlight")
-  type("capture"); wait(1); let closed = count("keyboard settled"); key(36); waitFor("keyboard settled", more: closed, 8); wait(1.5); state("box-closed")
-  type("more"); wait(2); state("typed-in-spotlight")
-}
-click(CGPoint(x: f.midX, y: f.maxY - 60)); wait(3); state("clicked-em")
+func openBox() { let opened = count("box Focused(true)"); shortcut(); waitFor("box Focused(true)", more: opened, 8); wait(0.8) }
 let thought = CGPoint(x: f.minX + 105, y: f.minY + 131)
-click(thought); wait(2); state("clicked-thought")
-lands("landed", "after-spotlight")
-// The reported workaround: another app, then em again.
-NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == "com.apple.finder" }?.activate(); wait(2)
-em.activate(); wait(2); click(thought); wait(1.5)
-lands("again", "after-other-app")
+let overTextEdit = mode.contains("textedit")
+var under = thought, document: AXUIElement?
+if overTextEdit {
+  try! "".write(toFile: "/tmp/under.txt", atomically: true, encoding: .utf8)
+  run("/usr/bin/open", ["-a", "TextEdit", "/tmp/under.txt"]); wait(6)
+  document = attr(AXUIElementCreateSystemWide(), "AXFocusedUIElement").map { $0 as! AXUIElement }
+  if let d = document, let w = attr(d, "AXWindow") {
+    var p = CGPoint(x: 40, y: 420), z = CGSize(width: 420, height: 300)
+    AXUIElementSetAttributeValue(w as! AXUIElement, "AXPosition" as CFString, AXValueCreate(.cgPoint, &p)!)
+    AXUIElementSetAttributeValue(w as! AXUIElement, "AXSize" as CFString, AXValueCreate(.cgSize, &z)!)
+  }
+  under = CGPoint(x: 200, y: 600)
+} else { openBox(); key(53); wait(1.5) }
+let how = mode.components(separatedBy: "-").last!
+for (round, words) in [("caret", "more", "landed"), ("other", "extra", "typed")].enumerated() {
+  key(49, .maskCommand); wait(round == 0 ? 4 : 2); type(words.0); wait(round == 0 ? 5 : 2); say("spotlight before the box: \(focus())")
+  let field = attr(AXUIElementCreateSystemWide(), "AXFocusedUIElement").map { $0 as! AXUIElement }
+  if how != "nobox" { openBox(); state("\(round)-box-open"); type("capture"); wait(0.5) }
+  var kept = true
+  switch how {
+  case "away": click(under); wait(1.2)
+  case "back":
+    var p = CGPoint.zero; if let e = field, let v = attr(e, "AXPosition") { AXValueGetValue(v as! AXValue, .cgPoint, &p) }
+    click(CGPoint(x: p.x + 60, y: p.y + 12)); wait(1); say("after clicking Spotlight: \(focus())")
+    if count("shortcut opens") > 0 { key(53); wait(0.8) }
+  case "nobox": break
+  default: key(36); wait(0.8)
+  }
+  if how != "away" {
+    type(words.1); wait(1); let has = focus(); kept = has.hasPrefix("Spotlight") && has.contains(words.0 + words.1)
+    say("RESULT \(mode) \(round) Spotlight: \(kept ? "OK" : "FAILED") (\(has))"); state("\(round)-spotlight")
+    if how == "esc" { for _ in 0..<3 where focus().hasPrefix("Spotlight") { key(53); wait(0.4) } } else { click(under) }
+    wait(0.6)
+  }
+  if how != "esc" { click(under); wait(0.4) }
+  type(words.2); wait(2); let seen = state("\(round)-after")
+  let text = overTextEdit ? (document.flatMap { attr($0, "AXValue") as? String } ?? "?") : seen
+  say("RESULT \(mode) \(round) \(overTextEdit ? "TextEdit" : "em"): \(text.contains(words.2) ? "OK" : "FAILED")\(overTextEdit ? " (\(text))" : "")")
+}
 _ = emLog()
