@@ -24,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
+          set -o pipefail
           for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticInlinePredictionEnabled NSAutomaticTextCompletionEnabled; do defaults write -g $k -bool false; done
           swiftc standin.swift -o standin
           sw_vers -productVersion | tee ver.log

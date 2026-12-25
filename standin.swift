@@ -64,7 +64,9 @@ if under == "textedit" {
   try! "".write(toFile: "/tmp/standin.txt", atomically: true, encoding: .utf8)
   let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p.arguments = ["-a", "TextEdit", "/tmp/standin.txt"]; try! p.run(); wait(6)
   let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit").first!
-  let ax = AXUIElementCreateApplication(running.processIdentifier); let w = (attr(ax, "AXWindows") as! [AXUIElement])[0]
+  let ax = AXUIElementCreateApplication(running.processIdentifier); var found: [AXUIElement] = []
+  for _ in 0..<20 { found = attr(ax, "AXWindows") as? [AXUIElement] ?? []; if !found.isEmpty { break }; wait(1) }
+  guard let w = found.first else { say("TextEdit has no window, trusted \(AXIsProcessTrusted())"); exit(3) }
   var pos = CGPoint(x: 60, y: 380), size = CGSize(width: 500, height: 400)
   set(w, "AXPosition", AXValueCreate(.cgPoint, &pos)!); set(w, "AXSize", AXValueCreate(.cgSize, &size)!)
   edit = focused()
@@ -171,7 +173,7 @@ let ways: [String: [String]] = [
   "full": ["watch click", "watch esc", "watch click", "watch esc"]]
 if CommandLine.arguments[2] == "full", let e = edit, let w = attr(e, "AXWindow") { say("full screen -> \(set(w as! AXUIElement, "AXFullScreen"))"); wait(3) }
 for way in ways[CommandLine.arguments[2]]! {
-  let parts = way.split(separator: " ").map(String.init), how = parts[0], ms = parts.count > 1 ? Double(parts[1])! : 0
+  let parts = way.split(separator: " ").map(String.init), how = parts[0], ms = parts.count > 1 ? Double(parts[1]) ?? 0 : 0
   reset(); let before = content()
   key(49, .maskCommand); wait(1.2); _ = type("test"); wait(0.3)
   guard let owner = focused(), name(pid(owner)) == "Spotlight" else { say("\(way): Spotlight has no keyboard"); key(53); key(53); continue }
