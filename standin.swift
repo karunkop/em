@@ -3,6 +3,7 @@
 // Usage: standin <self|textedit>
 import AppKit
 import ApplicationServices
+import Carbon
 
 setbuf(stdout, nil)
 let start = Date()
@@ -46,8 +47,9 @@ func type(_ s: String) -> String {
 }
 func click(_ p: CGPoint) {
   for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-    CGEvent(mouseEventSource: source, mouseType: t, mouseCursorPosition: p, mouseButton: .left)!.post(tap: .cghidEventTap); wait(0.08)
+    CGEvent(mouseEventSource: source, mouseType: t, mouseCursorPosition: p, mouseButton: .left)!.post(tap: .cghidEventTap)
   }
+  wait(0.25)
 }
 func attr(_ e: AXUIElement, _ n: String) -> CFTypeRef? { var v: CFTypeRef?; AXUIElementCopyAttributeValue(e, n as CFString, &v); return v }
 @discardableResult func set(_ e: AXUIElement, _ n: String, _ v: CFTypeRef = kCFBooleanTrue) -> Int32 { AXUIElementSetAttributeValue(e, n as CFString, v).rawValue }
@@ -75,44 +77,52 @@ func reset() {
 }
 func content() -> String { under == "textedit" ? (edit.flatMap { attr($0, "AXValue") as? String } ?? "?") : view.string }
 
-// Makes the app that is already in front the front app again.
-func reactivate(_ how: String) {
+typealias PSN = ProcessSerialNumber
+let skylight = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+let services = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY)
+func symbol<T>(_ n: String, _ lib: UnsafeMutableRawPointer?, _ t: T.Type) -> T? { dlsym(lib, n).map { unsafeBitCast($0, to: t) } }
+typealias Set1 = @convention(c) (UnsafeMutablePointer<PSN>) -> Int32
+typealias SetWithOptions = @convention(c) (UnsafeMutablePointer<PSN>, UInt32, UInt32) -> Int32
+func psn(_ p: pid_t) -> PSN {
+  var r = PSN(); _ = symbol("GetProcessForPID", services, (@convention(c) (pid_t, UnsafeMutablePointer<PSN>) -> Int32).self)!(p, &r); return r
+}
+// Resets who has the keyboard to the app in front.
+func repair(_ how: String, _ spotlight: pid_t) {
   let front = NSWorkspace.shared.frontmostApplication!
+  var f = psn(front.processIdentifier), s = psn(spotlight)
   switch how {
-  case "ax" where front.processIdentifier != getpid(): say("   AXFrontmost -> \(set(AXUIElementCreateApplication(front.processIdentifier), "AXFrontmost"))")
-  case "ax": app.activate(ignoringOtherApps: true)
-  default: say("   activate -> \(front.activate(options: [.activateIgnoringOtherApps]))")
+  case "carbon": say("   SetFrontProcess -> \(symbol("SetFrontProcess", services, Set1.self)?(&f) ?? -999)")
+  case "slps": say("   _SLPSSetFrontProcessWithOptions -> \(symbol("_SLPSSetFrontProcessWithOptions", skylight, SetWithOptions.self)?(&f, 0, 0x200) ?? -999)")
+  case "release": say("   CPSReleaseKeyFocus Spotlight -> \(symbol("CPSReleaseKeyFocus", skylight, Set1.self)?(&s) ?? -999)")
+  case "steal": say("   CPSStealKeyFocus front -> \(symbol("CPSStealKeyFocus", skylight, Set1.self)?(&f) ?? -999)")
+  case "dance":
+    if front.processIdentifier == getpid() { app.deactivate(); wait(0.05); app.activate(ignoringOtherApps: true) }
+    else { app.activate(ignoringOtherApps: true); wait(0.1); front.activate(options: [.activateIgnoringOtherApps]) }
+  default: break
   }
 }
-func give(_ way: String, _ owner: AXUIElement) {
+func give(_ owner: AXUIElement) {
   if app.isActive && app.keyWindow == nil { window.makeKey() }
-  let w = attr(owner, "AXWindow").map { $0 as! AXUIElement }
-  if way.hasPrefix("reactivate") { reactivate(way.hasSuffix("ax") ? "ax" : "run"); wait(0.05) }
-  switch way {
-  case "nothing": return
-  case "focus-only": set(owner, "AXFocused")
-  case "raise-only": if let w { AXUIElementPerformAction(w, "AXRaise" as CFString) }
-  default:
-    if let w { set(w, "AXMain"); AXUIElementPerformAction(w, "AXRaise" as CFString) }
-    set(owner, "AXFocused")
-  }
+  if let w = attr(owner, "AXWindow").map({ $0 as! AXUIElement }) { set(w, "AXMain"); AXUIElementPerformAction(w, "AXRaise" as CFString) }
+  set(owner, "AXFocused")
 }
-for way in ["no-panel", "v5", "nothing", "focus-only", "raise-only", "reactivate-ax", "reactivate-run", "v5-late", "v5"] {
+// early: right after the panel closes, before the keyboard is given to Spotlight. late: once Spotlight has closed.
+for way in ["no-panel", "none", "early carbon", "early slps", "late carbon", "late slps", "late dance", "none", "late release", "early release", "late steal", "early steal"] {
+  let how = way.split(separator: " ").last.map(String.init)!
   reset(); let before = content()
-  key(49, .maskCommand); wait(1.5); _ = type("test"); wait(0.5)
+  key(49, .maskCommand); wait(1.2); _ = type("test"); wait(0.3)
   guard let owner = focused(), name(pid(owner)) == "Spotlight" else { say("\(way): Spotlight has no keyboard"); key(53); key(53); continue }
-  var boxKeys = "-"
   if way != "no-panel" {
-    panel.makeKeyAndOrderFront(nil); wait(0.5); boxKeys = type("box"); wait(0.2)
+    panel.makeKeyAndOrderFront(nil); wait(0.4); _ = type("box")
     panel.orderOut(nil); wait(0.1)
-    let f = focused(); say("   \(way): after the panel, focus \(f.map { name(pid($0)) + " " + (attr($0, "AXRole") as? String ?? "") } ?? "none")")
-    give(way, owner); wait(0.5)
+    if way.hasPrefix("early") { repair(how, pid(owner)); wait(0.05) }
+    give(owner); wait(0.4)
   }
   let back = type("more"); let search = attr(owner, "AXValue") as? String ?? "?"
-  click(CGPoint(x: 300, y: 600)); wait(0.8); click(CGPoint(x: 300, y: 600)); wait(0.4)
-  if way == "v5-late" { reactivate("ax"); wait(0.4) }
+  click(CGPoint(x: 300, y: 600)); wait(0.5)
+  if way.hasPrefix("late") { repair(how, pid(owner)); wait(0.4) }
+  click(CGPoint(x: 300, y: 600))
   let after = type("landed")
-  let ok = content().count - before.count >= 6
-  say("RESULT \(under) \(way): panel keys -> \(boxKeys); then keys -> \(back) (\(search)); after the click -> \(after); front \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"); \(ok ? "OK" : "BROKEN")")
+  say("RESULT \(under) \(way): then keys -> \(back) (\(search)); after the click -> \(after); front \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"); \(content().count - before.count >= 6 ? "OK" : "BROKEN")")
   key(53); wait(0.2)
 }
