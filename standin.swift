@@ -147,10 +147,28 @@ func timeline(_ body: () -> Void) {
   say("   keys go to: " + changes.joined(separator: ", "))
 }
 func owns(_ owner: AXUIElement) -> Bool { focused().map { CFEqual($0, owner) } ?? false }
+// After the box has closed: frees the keyboard once nothing has it, which is when the panel under the box has closed.
+var watching = false
+func watch(_ owner: AXUIElement) {
+  watching = true; let me = getpid(), start = Date()
+  Thread.detachNewThread {
+    var none = 0
+    while watching {
+      usleep(100000)
+      let f = focused()
+      none = f == nil ? none + 1 : 0
+      if let f = f, pid(f) != pid(owner) { say("   watch: \(name(pid(f))) has the keyboard, \(pid(f) == me)"); break }
+      if none == 2 {
+        let w = front(); var d = psn(dock), g = psn(w); let a = setFront(&d, 1); usleep(20000); let b = setFront(&g, 1)
+        say("   watch: freed the keyboard for \(name(w)) after \(Int(Date().timeIntervalSince(start) * 1000)) ms: \(a) \(b)"); break
+      }
+    }
+  }
+}
 let ways: [String: [String]] = [
-  "short": ["none", "nothing", "em 100", "none", "nothing", "em 100"],
-  "long": ["em 100", "em 0", "em 100", "em 0", "em 30", "em 100", "em 0", "em 30", "em 100", "em 0", "em 30", "em 0", "em 0", "em 0"],
-  "full": ["em 100", "em 0", "none", "em 100", "em 0"]]
+  "a": ["watch click", "watch esc", "watch click", "watch esc", "none"],
+  "b": ["watch back", "watch away", "watch back", "watch away", "watch click", "watch esc"],
+  "full": ["watch click", "watch esc", "watch click", "watch esc"]]
 if CommandLine.arguments[2] == "full", let e = edit, let w = attr(e, "AXWindow") { say("full screen -> \(set(w as! AXUIElement, "AXFullScreen"))"); wait(3) }
 for way in ways[CommandLine.arguments[2]]! {
   let parts = way.split(separator: " ").map(String.init), how = parts[0], ms = parts.count > 1 ? Double(parts[1])! : 0
@@ -159,6 +177,20 @@ for way in ways[CommandLine.arguments[2]]! {
   guard let owner = focused(), name(pid(owner)) == "Spotlight" else { say("\(way): Spotlight has no keyboard"); key(53); key(53); continue }
   panel.makeKeyAndOrderFront(nil); wait(0.4); _ = type("box")
   var back = "-", search = "-"
+  if how == "watch" {
+    // away: the app under Spotlight is clicked while the box is open. back: Spotlight is clicked while the box is open.
+    let what = parts[1], z = order(); var spot = CGPoint(x: 300, y: 600)
+    if what == "back", let v = attr(owner, "AXPosition") { AXValueGetValue(v as! AXValue, .cgPoint, &spot); spot.x += 60; spot.y += 12 }
+    if what == "back" || what == "away" { click(spot); wait(0.15); say("   clicked while open: box key \(panel.isKeyWindow), keys go to \(holder())"); panel.orderOut(nil) }
+    else { panel.orderOut(nil); wait(0.1); if !owns(owner) { give(owner) }; wait(0.1) }
+    watch(owner)
+    if what != "away" { wait(0.3); back = type("more"); search = attr(owner, "AXValue") as? String ?? "?" }
+    if what == "esc" { key(53); wait(0.15); key(53); wait(0.15); key(53) } else if what != "away" { click(CGPoint(x: 300, y: 600)) }
+    wait(0.4); let after = type("landed"); watching = false
+    let good = content().count - before.count >= 6 && (what == "away" || back == "Spotlight")
+    say("RESULT \(under) \(way): then keys -> \(back) (\(search)); after closing Spotlight -> \(after); front \(name(front())); windows \(z) -> \(order()); \(good ? "OK" : "BROKEN")")
+    key(53); wait(0.2); continue
+  }
   if how.hasPrefix("click") {
     var spot = CGPoint(x: 300, y: 600)
     if how == "click-back", let v = attr(owner, "AXPosition") { AXValueGetValue(v as! AXValue, .cgPoint, &spot); spot.x += 60; spot.y += 12 }
