@@ -131,24 +131,25 @@ func swap(_ other: pid_t, _ ms: Double) {
   say("   swap \(ms) ms: \(first) \(second), front \(name(front())), keys go to \(h) then \(holder()); windows \(z) -> \(order())")
 }
 let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first!.processIdentifier
+func running(_ id: String) -> pid_t { NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.processIdentifier ?? 0 }
+let dock = running("com.apple.dock"), sysui = running("com.apple.systemuiserver")
+say("dock \(dock), SystemUIServer \(sysui)")
 let p2 = Process(); p2.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p2.arguments = ["/tmp/"]; try! p2.run(); wait(2)
-for way in ["none", "owner 100", "owner 20", "owner 0", "other 20", "owner-hide 20", "click", "click-owner 20", "owner 20", "owner 0"] {
+for way in ["dock 20", "dock 0", "none", "dock 20", "dock 50", "dock-hide 20", "sysui 20", "click-dock 20", "dock 20", "dock 0", "dock-hide 20", "sysui 20", "click-dock 0", "dock 20", "dock 0"] {
   let parts = way.split(separator: " ").map(String.init), how = parts[0], ms = parts.count > 1 ? Double(parts[1])! : 0
   reset(); let before = content()
   key(49, .maskCommand); wait(1.2); _ = type("test"); wait(0.3)
   guard let owner = focused(), name(pid(owner)) == "Spotlight" else { say("\(way): Spotlight has no keyboard"); key(53); key(53); continue }
-  let spotlight = pid(owner)
   panel.makeKeyAndOrderFront(nil); wait(0.4); _ = type("box")
   var back = "-", search = "-"
   if how.hasPrefix("click") {
     click(CGPoint(x: 300, y: 600)); wait(0.3); panel.orderOut(nil); wait(0.1)
     say("   clicked: keys go to \(holder()), front \(name(front()))")
-    if how == "click-owner" { swap(spotlight, ms) }
+    if how == "click-dock" { swap(dock, ms) }
   } else {
-    if how == "owner-hide" { swap(spotlight, ms) }
+    if how == "dock-hide" { swap(dock, ms) }
     panel.orderOut(nil); wait(0.1)
-    if how == "owner" { swap(spotlight, ms) }
-    if how == "other" { swap(front() == getpid() ? finder : getpid(), ms) }
+    if how == "dock" { swap(dock, ms) }; if how == "sysui" { swap(sysui, ms) }
     give(owner); wait(0.4)
     back = type("more"); search = attr(owner, "AXValue") as? String ?? "?"
     click(CGPoint(x: 300, y: 600)); wait(0.5)
