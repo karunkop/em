@@ -135,7 +135,7 @@ func running(_ id: String) -> pid_t { NSRunningApplication.runningApplications(w
 let dock = running("com.apple.dock"), sysui = running("com.apple.systemuiserver")
 say("dock \(dock), SystemUIServer \(sysui)")
 let p2 = Process(); p2.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p2.arguments = ["/tmp/"]; try! p2.run(); wait(2)
-for way in ["dock 20", "dock 0", "none", "dock 20", "dock 50", "dock-hide 20", "sysui 20", "click-dock 20", "dock 20", "dock 0", "dock-hide 20", "sysui 20", "click-dock 0", "dock 20", "dock 0"] {
+for way in CommandLine.arguments[2] == "short" ? ["none", "nothing", "dock-hide 20", "none", "nothing", "dock-hide 20", "click"] : ["dock-hide 20", "dock-hide 0", "dock-hide 20", "click-back", "dock-hide 20", "dock-hide 0", "dock-hide 20", "click-dock 20", "dock-hide 20", "dock-hide 0", "dock-hide 20", "dock-hide 20", "dock-hide 0", "dock-hide 20"] {
   let parts = way.split(separator: " ").map(String.init), how = parts[0], ms = parts.count > 1 ? Double(parts[1])! : 0
   reset(); let before = content()
   key(49, .maskCommand); wait(1.2); _ = type("test"); wait(0.3)
@@ -143,14 +143,17 @@ for way in ["dock 20", "dock 0", "none", "dock 20", "dock 50", "dock-hide 20", "
   panel.makeKeyAndOrderFront(nil); wait(0.4); _ = type("box")
   var back = "-", search = "-"
   if how.hasPrefix("click") {
-    click(CGPoint(x: 300, y: 600)); wait(0.3); panel.orderOut(nil); wait(0.1)
-    say("   clicked: keys go to \(holder()), front \(name(front()))")
+    var spot = CGPoint(x: 300, y: 600)
+    if how == "click-back", let v = attr(owner, "AXPosition") { AXValueGetValue(v as! AXValue, .cgPoint, &spot); spot.x += 60; spot.y += 12 }
+    click(spot); wait(0.3); panel.orderOut(nil); wait(0.1)
+    let f = focused()
+    say("   clicked: keys go to \(holder()), front \(name(front())), focus \(f.map { name(pid($0)) + " " + (attr($0, "AXRole") as? String ?? "") } ?? "none")")
     if how == "click-dock" { swap(dock, ms) }
   } else {
     if how == "dock-hide" { swap(dock, ms) }
     panel.orderOut(nil); wait(0.1)
     if how == "dock" { swap(dock, ms) }; if how == "sysui" { swap(sysui, ms) }
-    give(owner); wait(0.4)
+    if how != "nothing" { give(owner) }; wait(0.4)
     back = type("more"); search = attr(owner, "AXValue") as? String ?? "?"
     click(CGPoint(x: 300, y: 600)); wait(0.5)
   }
