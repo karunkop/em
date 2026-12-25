@@ -116,38 +116,45 @@ func holder() -> String {
   return name(q)
 }
 func front() -> pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0 }
-// Really changes the app in front, and back.
-func swap() {
-  let was = front()
-  let other = was == getpid() ? NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first!.processIdentifier : getpid()
-  let set = symbol("SetFrontProcessWithOptions", services, (@convention(c) (UnsafeMutablePointer<PSN>, UInt32) -> Int32).self)!
-  var o = psn(other), w = psn(was)
-  let first = set(&o, 1); wait(0.15); let between = name(front()); let second = set(&w, 1); wait(0.15)
-  say("   swap \(first) -> \(between), \(second) -> \(name(front())); keys go to \(holder())")
+// The normal windows on screen, front to back.
+func order() -> String {
+  let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+  return l.filter { ($0["kCGWindowLayer"] as? Int) == 0 }.compactMap { $0["kCGWindowOwnerName"] as? String }.joined(separator: ">")
 }
-for way in ["no-panel", "none", "give-first", "give-first-late-hide", "own-first", "swap-before-open", "swap-before-hide", "swap-early", "swap-late", "give-first", "none"] {
+let setFront = symbol("SetFrontProcessWithOptions", services, (@convention(c) (UnsafeMutablePointer<PSN>, UInt32) -> Int32).self)!
+// Makes another app the app in front for a moment, which resets who has the keyboard to the app in front.
+func swap(_ other: pid_t, _ ms: Double) {
+  let was = front(), z = order()
+  var o = psn(other), w = psn(was)
+  let first = setFront(&o, 1); if ms > 0 { usleep(UInt32(ms * 1000)) }; let second = setFront(&w, 1)
+  let h = holder(); wait(0.15)
+  say("   swap \(ms) ms: \(first) \(second), front \(name(front())), keys go to \(h) then \(holder()); windows \(z) -> \(order())")
+}
+let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first!.processIdentifier
+let p2 = Process(); p2.executableURL = URL(fileURLWithPath: "/usr/bin/open"); p2.arguments = ["/tmp/"]; try! p2.run(); wait(2)
+for way in ["none", "owner 100", "owner 20", "owner 0", "other 20", "owner-hide 20", "click", "click-owner 20", "owner 20", "owner 0"] {
+  let parts = way.split(separator: " ").map(String.init), how = parts[0], ms = parts.count > 1 ? Double(parts[1])! : 0
   reset(); let before = content()
   key(49, .maskCommand); wait(1.2); _ = type("test"); wait(0.3)
   guard let owner = focused(), name(pid(owner)) == "Spotlight" else { say("\(way): Spotlight has no keyboard"); key(53); key(53); continue }
-  var steps = [holder()]
-  if way != "no-panel" {
-    if way == "swap-before-open" { swap() }
-    panel.makeKeyAndOrderFront(nil); wait(0.4); steps.append(type("box")); steps.append(holder())
-    switch way {
-    case "give-first": give(owner); wait(0.1); panel.orderOut(nil)
-    case "give-first-late-hide": give(owner); wait(0.5); panel.orderOut(nil)
-    case "own-first": if under == "self" { window.makeKey(); wait(0.1); steps.append(holder()) }; panel.orderOut(nil); wait(0.1); give(owner)
-    case "swap-before-hide": swap(); panel.orderOut(nil); wait(0.1); give(owner)
-    case "swap-early": panel.orderOut(nil); wait(0.1); swap(); give(owner)
-    default: panel.orderOut(nil); wait(0.1); steps.append(holder()); give(owner)
-    }
-    wait(0.4); steps.append(holder())
+  let spotlight = pid(owner)
+  panel.makeKeyAndOrderFront(nil); wait(0.4); _ = type("box")
+  var back = "-", search = "-"
+  if how.hasPrefix("click") {
+    click(CGPoint(x: 300, y: 600)); wait(0.3); panel.orderOut(nil); wait(0.1)
+    say("   clicked: keys go to \(holder()), front \(name(front()))")
+    if how == "click-owner" { swap(spotlight, ms) }
+  } else {
+    if how == "owner-hide" { swap(spotlight, ms) }
+    panel.orderOut(nil); wait(0.1)
+    if how == "owner" { swap(spotlight, ms) }
+    if how == "other" { swap(front() == getpid() ? finder : getpid(), ms) }
+    give(owner); wait(0.4)
+    back = type("more"); search = attr(owner, "AXValue") as? String ?? "?"
+    click(CGPoint(x: 300, y: 600)); wait(0.5)
   }
-  let back = type("more"); let search = attr(owner, "AXValue") as? String ?? "?"
-  click(CGPoint(x: 300, y: 600)); wait(0.5); steps.append(holder())
-  if way == "swap-late" { swap() }
   click(CGPoint(x: 300, y: 600))
   let after = type("landed")
-  say("RESULT \(under) \(way): then keys -> \(back) (\(search)); after the click -> \(after); front \(name(front())); \(content().count - before.count >= 6 ? "OK" : "BROKEN"); holders \(steps)")
+  say("RESULT \(under) \(way): then keys -> \(back) (\(search)); after the click -> \(after); front \(name(front())); \(content().count - before.count >= 6 ? "OK" : "BROKEN")")
   key(53); wait(0.2)
 }
