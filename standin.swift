@@ -106,23 +106,48 @@ func give(_ owner: AXUIElement) {
   if let w = attr(owner, "AXWindow").map({ $0 as! AXUIElement }) { set(w, "AXMain"); AXUIElementPerformAction(w, "AXRaise" as CFString) }
   set(owner, "AXFocused")
 }
-// early: right after the panel closes, before the keyboard is given to Spotlight. late: once Spotlight has closed.
-for way in ["no-panel", "none", "early carbon", "early slps", "late carbon", "late slps", "late dance", "none", "late release", "early release", "late steal", "early steal"] {
-  let how = way.split(separator: " ").last.map(String.init)!
+// The process that macOS sends the keys to. The function is private, and used only to log.
+func holder() -> String {
+  var p = PSN(); var a: UInt64 = 0, b: UInt64 = 0
+  typealias F = @convention(c) (UnsafeMutablePointer<PSN>, UnsafeMutablePointer<UInt64>, UnsafeMutablePointer<UInt64>) -> Int32
+  _ = symbol("CPSGetKeyFocusProcess", skylight, F.self)?(&p, &a, &b)
+  var q: pid_t = 0
+  _ = symbol("GetProcessPID", services, (@convention(c) (UnsafeMutablePointer<PSN>, UnsafeMutablePointer<pid_t>) -> Int32).self)!(&p, &q)
+  return name(q)
+}
+func front() -> pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0 }
+// Really changes the app in front, and back.
+func swap() {
+  let was = front()
+  let other = was == getpid() ? NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first!.processIdentifier : getpid()
+  let set = symbol("SetFrontProcessWithOptions", services, (@convention(c) (UnsafeMutablePointer<PSN>, UInt32) -> Int32).self)!
+  var o = psn(other), w = psn(was)
+  let first = set(&o, 1); wait(0.15); let between = name(front()); let second = set(&w, 1); wait(0.15)
+  say("   swap \(first) -> \(between), \(second) -> \(name(front())); keys go to \(holder())")
+}
+for way in ["no-panel", "none", "give-first", "give-first-late-hide", "own-first", "swap-before-open", "swap-before-hide", "swap-early", "swap-late", "give-first", "none"] {
   reset(); let before = content()
   key(49, .maskCommand); wait(1.2); _ = type("test"); wait(0.3)
   guard let owner = focused(), name(pid(owner)) == "Spotlight" else { say("\(way): Spotlight has no keyboard"); key(53); key(53); continue }
+  var steps = [holder()]
   if way != "no-panel" {
-    panel.makeKeyAndOrderFront(nil); wait(0.4); _ = type("box")
-    panel.orderOut(nil); wait(0.1)
-    if way.hasPrefix("early") { repair(how, pid(owner)); wait(0.05) }
-    give(owner); wait(0.4)
+    if way == "swap-before-open" { swap() }
+    panel.makeKeyAndOrderFront(nil); wait(0.4); steps.append(type("box")); steps.append(holder())
+    switch way {
+    case "give-first": give(owner); wait(0.1); panel.orderOut(nil)
+    case "give-first-late-hide": give(owner); wait(0.5); panel.orderOut(nil)
+    case "own-first": if under == "self" { window.makeKey(); wait(0.1); steps.append(holder()) }; panel.orderOut(nil); wait(0.1); give(owner)
+    case "swap-before-hide": swap(); panel.orderOut(nil); wait(0.1); give(owner)
+    case "swap-early": panel.orderOut(nil); wait(0.1); swap(); give(owner)
+    default: panel.orderOut(nil); wait(0.1); steps.append(holder()); give(owner)
+    }
+    wait(0.4); steps.append(holder())
   }
   let back = type("more"); let search = attr(owner, "AXValue") as? String ?? "?"
-  click(CGPoint(x: 300, y: 600)); wait(0.5)
-  if way.hasPrefix("late") { repair(how, pid(owner)); wait(0.4) }
+  click(CGPoint(x: 300, y: 600)); wait(0.5); steps.append(holder())
+  if way == "swap-late" { swap() }
   click(CGPoint(x: 300, y: 600))
   let after = type("landed")
-  say("RESULT \(under) \(way): then keys -> \(back) (\(search)); after the click -> \(after); front \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"); \(content().count - before.count >= 6 ? "OK" : "BROKEN")")
+  say("RESULT \(under) \(way): then keys -> \(back) (\(search)); after the click -> \(after); front \(name(front())); \(content().count - before.count >= 6 ? "OK" : "BROKEN"); holders \(steps)")
   key(53); wait(0.2)
 }
