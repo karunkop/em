@@ -141,7 +141,8 @@ if overTextEdit {
   under = CGPoint(x: 200, y: 600)
 } else { openBox(); key(53); wait(1.5) }
 let how = mode.components(separatedBy: "-").last!
-for (round, words) in [("caret", "more", "landed"), ("other", "extra", "typed")].enumerated() {
+if mode.contains("noem") { em.terminate(); wait(3) }
+for (round, words) in [("caret", "more", "landed"), ("other", "extra", "typed"), ("caret", "more", "third"), ("plain", "words", "fourth")].enumerated() {
   key(49, .maskCommand); wait(round == 0 ? 4 : 2); type(words.0); wait(round == 0 ? 5 : 2); say("spotlight before the box: \(focus())")
   let field = attr(AXUIElementCreateSystemWide(), "AXFocusedUIElement").map { $0 as! AXUIElement }
   if how != "nobox" { openBox(); state("\(round)-box-open"); type("capture"); wait(0.5) }
@@ -156,7 +157,9 @@ for (round, words) in [("caret", "more", "landed"), ("other", "extra", "typed")]
   default: key(36); wait(0.8)
   }
   if how != "away" {
-    type(words.1); wait(1); let has = focus(); kept = has.hasPrefix("Spotlight") && has.contains(words.0 + words.1)
+    // Notes when Spotlight stops having the keyboard, after which letter.
+    for c in words.1 { type(String(c)); if !focus().hasPrefix("Spotlight") { say("!! Spotlight lost the keyboard after \(c), \(focus())"); break } }
+    wait(1); let has = focus(); kept = has.hasPrefix("Spotlight") && has.contains(words.0 + words.1)
     say("RESULT \(mode) \(round) Spotlight: \(kept ? "OK" : "FAILED") (\(has))"); state("\(round)-spotlight")
     if how == "esc" { for _ in 0..<3 where focus().hasPrefix("Spotlight") { key(53); wait(0.4) } } else { click(under) }
     wait(0.6)

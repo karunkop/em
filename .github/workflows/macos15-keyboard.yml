@@ -12,10 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, build: v6, modes: em-click em-esc em-away textedit-click em-back textedit-away }
-          - { os: macos-15-intel, build: v5, modes: em-click em-nobox }
-          - { os: macos-15, build: v5, modes: em-click em-nobox }
-          - { os: macos-15, build: v6, modes: em-click em-esc em-away textedit-click em-back textedit-away }
+          - { os: macos-15-intel, build: v6, modes: noem-textedit-nobox textedit-nobox textedit-click }
+          - { os: macos-15-intel, build: v6, modes: em-nobox em-click em-esc, part: 2 }
     steps:
       - uses: actions/checkout@v4
       - name: Install em
@@ -42,13 +40,14 @@ jobs:
             rm -rf ~/Library/WebKit/com.thinkwithem.em ~/Library/Caches/com.thinkwithem.em "$HOME/Library/Application Support/com.thinkwithem.em" ~/Library/Saved\ Application\ State/com.thinkwithem.em.savedState em.log shots
             open --env EM_QUICK_ADD_LOG=1 --stderr "$PWD/em.log" /Applications/em.app; sleep 20
             ./drive $mode | tee drive.log || status=1
-            mkdir -p out/$mode; mv drive.log em.log shots out/$mode/
+            log show --last 2m --style compact --predicate 'process == "Spotlight" AND (eventMessage CONTAINS[c] "dismiss" OR eventMessage CONTAINS[c] "resign" OR eventMessage CONTAINS[c] "hide" OR eventMessage CONTAINS[c] "close window" OR eventMessage CONTAINS[c] "key window")' 2>/dev/null | tail -400 > spotlight.log || true
+            mkdir -p out/$mode; mv drive.log em.log spotlight.log shots out/$mode/
           done
           exit $status
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}-${{ matrix.build }}
+          name: ${{ matrix.os }}-${{ matrix.build }}-${{ matrix.part || 1 }}
           path: |
             out
             build.log
