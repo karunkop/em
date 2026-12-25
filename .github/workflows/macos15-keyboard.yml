@@ -5,39 +5,24 @@ on:
 permissions:
   contents: read
 jobs:
-  drive:
+  standin:
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        mode: [box-plain, box-warm, box-correct-warm]
+        under: [self, textedit]
     steps:
       - uses: actions/checkout@v4
-      - name: Install the v5 build
-        run: |
-          sw_vers; csrutil status
-          curl -sSfL -o em.zip https://github.com/user-attachments/files/36806253/em_6528_v5_x64.zip
-          echo "5225dbec731f35446265aa940c1ccc587dd19d0cdad594e9e4f999219f26072c  em.zip" | shasum -a 256 -c
-          unzip -q em.zip && hdiutil attach -nobrowse -mountpoint /tmp/emdmg *.dmg
-          cp -R /tmp/emdmg/em.app /Applications/ && hdiutil detach /tmp/emdmg
-          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier,flags) VALUES ('kTCCServiceAccessibility','com.thinkwithem.em',0,2,4,1,'UNUSED',0);"
-          sudo killall tccd || true
-      - name: Drive em
-        run: |
-          swiftc drive.swift -o drive
-          if [[ "${{ matrix.mode }}" != *correct* ]]; then
-            for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticInlinePredictionEnabled NSAutomaticTextCompletionEnabled WebAutomaticSpellingCorrectionEnabled; do defaults write -g $k -bool false; done
-          fi
-          open --env EM_QUICK_ADD_LOG=1 --stderr "$PWD/em.log" /Applications/em.app
-          sleep 25
-          ./drive ${{ matrix.mode }} | tee drive.log
-      - if: always()
-        run: cat em.log || true
+      - run: |
+          for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticInlinePredictionEnabled NSAutomaticTextCompletionEnabled; do defaults write -g $k -bool false; done
+          swiftc standin.swift -o standin
+          ./standin ${{ matrix.under }} | tee drive.log
+          screencapture -x end.png
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.mode }}
+          name: ${{ matrix.under }}
           path: |
-            shots
             *.log
+            end.png
