@@ -12,8 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, build: v6, modes: noem-textedit-nobox textedit-nobox textedit-click }
-          - { os: macos-15-intel, build: v6, modes: em-nobox em-click em-esc, part: 2 }
+          - { os: macos-15-intel, build: v6, modes: em-click em-esc textedit-click }
+          - { os: macos-15-intel, build: v6, modes: em-away em-back textedit-away, part: 2 }
+          - { os: macos-26-intel, build: v6, modes: em-click em-esc em-away em-back }
     steps:
       - uses: actions/checkout@v4
       - name: Install em
