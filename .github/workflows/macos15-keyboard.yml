@@ -12,21 +12,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, under: self, mode: a }
-          - { os: macos-15-intel, under: self, mode: b }
-          - { os: macos-15-intel, under: textedit, mode: a }
-          - { os: macos-15-intel, under: textedit, mode: b }
-          - { os: macos-26-intel, under: self, mode: a }
-          - { os: macos-26-intel, under: self, mode: b }
-          - { os: macos-26-intel, under: textedit, mode: a }
-          - { os: macos-26-intel, under: textedit, mode: b }
-          - { os: macos-15-intel, under: textedit, mode: full }
+          - { os: macos-15-intel, under: spaces, mode: x }
+          - { os: macos-26-intel, under: spaces, mode: x }
     steps:
       - uses: actions/checkout@v4
       - run: |
           set -o pipefail
           for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticInlinePredictionEnabled NSAutomaticTextCompletionEnabled; do defaults write -g $k -bool false; done
-          swiftc standin.swift -o standin
+          swiftc spaces.swift -o standin
           sw_vers -productVersion | tee ver.log
           ./standin ${{ matrix.under }} ${{ matrix.mode }} | tee drive.log
           screencapture -x end.png
