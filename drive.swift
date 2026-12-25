@@ -93,6 +93,12 @@ let f = mainFrame(); say("em window \(f), trusted \(AXIsProcessTrusted())")
 state("start")
 // "New, empty thoughtspace" on the welcome screen, at the place measured on the 1024x768 window.
 click(CGPoint(x: f.minX + 511, y: f.minY + 331)); wait(3)
+for i in 0..<6 where text(emAX).isEmpty || text(emAX).contains(where: { $0.contains("process-oriented") }) {
+  say("!! em has not opened its thoughtspace, try \(i)")
+  if i == 1 { run("/usr/bin/sample", ["\(em.processIdentifier)", "3", "-file", "\(out)/em-sample.txt"]) }
+  wait(10)
+  if text(emAX).contains(where: { $0.contains("process-oriented") }) { click(CGPoint(x: f.minX + 511, y: f.minY + 331)); wait(3) }
+}
 key(36); wait(1); type("before"); wait(1); state("typed-in-em")
 let mode = CommandLine.arguments.dropFirst().first ?? "box"
 // Ways to press Control+Option+Space: with the modifier keys pressed as well, through System Events, or with flags only.
@@ -166,7 +172,9 @@ for (round, words) in [("caret", "more", "landed"), ("other", "extra", "typed"),
   }
   if how != "esc" { click(under); wait(0.4) }
   type(words.2); wait(2); let seen = state("\(round)-after")
+  let inBox = focus().hasPrefix("em: capture")
+  if inBox { say("!! the box is still open and has the keyboard, \(focus())") }
   let text = overTextEdit ? (document.flatMap { attr($0, "AXValue") as? String } ?? "?") : seen
-  say("RESULT \(mode) \(round) \(overTextEdit ? "TextEdit" : "em"): \(text.contains(words.2) ? "OK" : "FAILED")\(overTextEdit ? " (\(text))" : "")")
+  say("RESULT \(mode) \(round) \(overTextEdit ? "TextEdit" : "em"): \(text.contains(words.2) && !inBox ? "OK" : "FAILED")\(overTextEdit ? " (\(text))" : "")")
 }
 _ = emLog()
