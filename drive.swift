@@ -95,16 +95,36 @@ state("start")
 click(CGPoint(x: f.minX + 511, y: f.minY + 331)); wait(3)
 key(36); wait(1); type("before"); wait(1); state("typed-in-em")
 let mode = CommandLine.arguments.dropFirst().first ?? "box"
-func shortcut() { key(49, box) }
+// Ways to press Control+Option+Space: with the modifier keys pressed as well, through System Events, or with flags only.
+func modifier(_ code: CGKeyCode, _ down: Bool, _ flags: CGEventFlags) {
+  let e = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)!
+  e.type = .flagsChanged; e.flags = flags; e.post(tap: .cghidEventTap); wait(0.05)
+}
+func run(_ path: String, _ args: [String]) {
+  let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args
+  do { try p.run(); p.waitUntilExit() } catch { say("!! \(path): \(error)") }
+}
+func shortcut() {
+  switch mode {
+  case "box-osa": run("/usr/bin/osascript", ["-e", "tell application \"System Events\" to key code 49 using {control down, option down}"])
+  case "box-flags": key(49, box)
+  default:
+    modifier(59, true, .maskControl); modifier(58, true, box)
+    key(49, box)
+    modifier(58, false, .maskControl); modifier(59, false, [])
+  }
+}
 func lands(_ word: String, _ label: String) {
   type(word); wait(2.5)
   let seen = state(label)
   say("RESULT \(mode) \(label): \(seen.contains(word) ? "typing reaches em" : "typing does NOT reach em")")
 }
 key(49, .maskCommand); wait(4); type("caret"); wait(6); state("spotlight")
-if mode == "box" {
-  let opened = count("box Focused(true)"); shortcut(); waitFor("box Focused(true)", more: opened); wait(1); state("box-over-spotlight")
-  type("capture"); wait(1); let closed = count("keyboard settled"); key(36); waitFor("keyboard settled", more: closed); wait(1.5); state("box-closed")
+if mode != "no-box" {
+  let opened = count("box Focused(true)"); shortcut(); waitFor("box Focused(true)", more: opened, 8)
+  if count("box Focused(true)") <= opened { run("/usr/bin/sample", ["\(em.processIdentifier)", "2", "-file", "sample.log"]) }
+  wait(1); state("box-over-spotlight")
+  type("capture"); wait(1); let closed = count("keyboard settled"); key(36); waitFor("keyboard settled", more: closed, 8); wait(1.5); state("box-closed")
   type("more"); wait(2); state("typed-in-spotlight")
 }
 click(CGPoint(x: f.midX, y: f.maxY - 60)); wait(3); state("clicked-em")

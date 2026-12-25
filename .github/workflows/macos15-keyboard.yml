@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [box, no-box]
+        mode: [box-keys, box-osa, box-flags]
     steps:
       - uses: actions/checkout@v4
       - name: Install the v5 build
