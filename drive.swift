@@ -119,10 +119,14 @@ func lands(_ word: String, _ label: String) {
   let seen = state(label)
   say("RESULT \(mode) \(label): \(seen.contains(word) ? "typing reaches em" : "typing does NOT reach em")")
 }
+if mode.contains("warm") {
+  let opened = count("box Focused(true)"); shortcut(); waitFor("box Focused(true)", more: opened, 8); wait(1); state("box-over-em")
+  key(53); wait(2)
+}
 key(49, .maskCommand); wait(4); type("caret"); wait(6); state("spotlight")
 if mode != "no-box" {
   let opened = count("box Focused(true)"); shortcut(); waitFor("box Focused(true)", more: opened, 8)
-  if count("box Focused(true)") <= opened { run("/usr/bin/sample", ["\(em.processIdentifier)", "2", "-file", "sample.log"]) }
+  if count("box Focused(true)") <= opened { run("/usr/bin/sudo", ["-n", "/usr/bin/sample", "\(em.processIdentifier)", "2", "-file", "\(FileManager.default.currentDirectoryPath)/sample.log"]) }
   wait(1); state("box-over-spotlight")
   type("capture"); wait(1); let closed = count("keyboard settled"); key(36); waitFor("keyboard settled", more: closed, 8); wait(1.5); state("box-closed")
   type("more"); wait(2); state("typed-in-spotlight")

@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [box-keys, box-osa, box-flags]
+        mode: [box-plain, box-warm, box-correct-warm]
     steps:
       - uses: actions/checkout@v4
       - name: Install the v5 build
@@ -26,6 +26,9 @@ jobs:
       - name: Drive em
         run: |
           swiftc drive.swift -o drive
+          if [[ "${{ matrix.mode }}" != *correct* ]]; then
+            for k in NSAutomaticCapitalizationEnabled NSAutomaticSpellingCorrectionEnabled NSAutomaticInlinePredictionEnabled NSAutomaticTextCompletionEnabled WebAutomaticSpellingCorrectionEnabled; do defaults write -g $k -bool false; done
+          fi
           open --env EM_QUICK_ADD_LOG=1 --stderr "$PWD/em.log" /Applications/em.app
           sleep 25
           ./drive ${{ matrix.mode }} | tee drive.log
