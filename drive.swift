@@ -59,7 +59,7 @@ func text(_ e: AXUIElement, _ depth: Int = 0) -> [String] {
   if depth > 40 { return [] }
   var r: [String] = []
   if (attr(e, "AXRole") as? String) == "AXStaticText", let v = attr(e, "AXValue") as? String { r.append(v) }
-  for c in (attr(e, "AXChildren") as? [AXUIElement]) ?? [] { r += text(c, depth + 1) }
+  for c in (attr(e, depth == 0 ? "AXWindows" : "AXChildren") as? [AXUIElement]) ?? [] { r += text(c, depth + 1) }
   return r
 }
 let em = NSRunningApplication.runningApplications(withBundleIdentifier: "com.thinkwithem.em").first!
