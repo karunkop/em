@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, build: v6, modes: em-esc em-click textedit-click }
+          - { os: macos-15-intel, build: v6, modes: em-esc em-click textedit-esc textedit-click }
           - { os: macos-26-intel, build: v6, modes: em-esc em-click }
     steps:
       - uses: actions/checkout@v4
