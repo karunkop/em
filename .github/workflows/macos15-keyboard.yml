@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15-intel, build: v6, modes: em-esc em-click textedit-esc textedit-click }
-          - { os: macos-26-intel, build: v6, modes: em-esc em-click }
+          - { os: macos-15-intel, build: v7, modes: em-esc em-click textedit-esc textedit-click }
+          - { os: macos-26-intel, build: v7, modes: em-esc em-click }
     steps:
       - uses: actions/checkout@v4
       - name: Install em
@@ -21,7 +21,7 @@ jobs:
           sw_vers
           if [ ${{ matrix.build }} = v5 ]; then
             curl -sSfL -o em.zip https://github.com/user-attachments/files/36806253/em_6528_v5_x64.zip
-          else cp em_6528_v6_x64.zip em.zip; fi
+          else cp em_6528_v7_x64.zip em.zip; fi
           shasum -a 256 em.zip | tee build.log
           if [ "$(uname -m)" = arm64 ]; then arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license; fi
           unzip -q em.zip && hdiutil attach -nobrowse -mountpoint /tmp/emdmg *.dmg
